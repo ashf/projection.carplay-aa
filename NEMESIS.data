@@ -4,14 +4,14 @@ id=projection.carplay-aa
 name=Wireless CarPlay and Improved Android Auto
 favicon=files/icon.png
 type=application
-package-version=1.0.29
+package-version=1.0.30
 short-desc="Wireless CarPlay and a steadier Android Auto."
 detailed-desc="Wireless CarPlay and Improved Android Auto:
 - Wireless CarPlay
 - Android Auto and CarPlay sessions that recover from drops and freezes
 - Custom Scaling, 70% to 130%
 Turn-by-turn on the cluster and HUD is its own package (projection.turn-by-turn)."
-changelog="CarPlay drops less and reconnects more reliably at car start"
+changelog="Protect wireless CarPlay from repeated Bluetooth retries"
 os=any
 models=any
 ; enhanced.projection 3.x patches the same methods; a later enhanced.projection depends on this one instead
@@ -22,6 +22,9 @@ preuninstall=scripts/preun.sh
 postuninstall=scripts/postun.sh
 
 ; Enhanced Phone Projection 3.1.2 without its turn-by-turn edits (projection.turn-by-turn), plus:
+; - During wireless CarPlay, a lost second phone gets its first automatic reconnect, not continuous retries.
+;   Its disconnect no longer clears the iPhone link. A failed wireless iAP2 session with a confirmed lost
+;   socket closes normally so vehicle data stops until the phone subscribes again.
 ; - DiPO: dipoActivated no longer crashes when wireless CarPlay starts before the phone's Bluetooth address is
 ;   known: service/a.handleMessage gives the player the iAP2 device's address first (nemEnsureAddr,
 ;   e/b.nemAddrIfNone). Contributed on feature/epp-ewf.

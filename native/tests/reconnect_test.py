@@ -1,13 +1,15 @@
-"""reconnect_test.py: when CarPlay's reconnect waits start (carplay-aa#43) and when they must not (hmg_nemesis#384).
+"""reconnect_test.py: when CarPlay's reconnect waits start (carplay-aa#43) and when they must not (hmg_nemesis#384),
+and what a lost second phone or a failed iAP2 link does to CarPlay (carplay-aa#48).
 
 python3 -I native/tests/reconnect_test.py    runs the methods as they are in files/porter/delta, on a PC
 """
+import operator
 import os
 import re
 
 DELTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../files/porter/delta")
 BT = "Lcom/broadcom/bt/service/btcmservice/"
-W, SVC = BT + "Wlcp;", BT + "HfDeviceBTCMService;"
+W, FAIL, SVC = BT + "Wlcp;", BT + "Wlcp$Fail;", BT + "HfDeviceBTCMService;"
 B, U = "Lcom/daudio/app/dipo/e/b;", "Lcom/daudio/app/dipo/e/u;"
 
 
@@ -30,6 +32,8 @@ def methods(name, cls):
 
 class Obj(dict):
     __bool__ = lambda self: True
+    __eq__ = lambda self, o: self is o
+    __ne__ = lambda self, o: self is not o
 
 
 class VM:
@@ -66,6 +70,8 @@ class VM:
                 r[a[0]] = rest.split(",", 1)[1].strip()[1:-1]
             elif op.startswith("const"):
                 r[a[0]] = int(a[1], 16)
+                if "wide" in op:
+                    r[a[0][0] + str(int(a[0][1:]) + 1)] = 0
             elif op.startswith("new-instance"):
                 r[a[0]] = Obj()
             elif op == "add-int/lit8":
@@ -88,7 +94,7 @@ class VM:
                     hit = {"eq": not x, "ne": bool(x), "le": isinstance(x, int) and x <= 0}[op[3:5]]
                 else:
                     y = r[a[1]]
-                    hit = {"eq": x == y, "ne": x != y, "le": x <= y, "ge": x >= y}[op[3:5]]
+                    hit = getattr(operator, op[3:5])(x, y)
                 jump = a[-1] if hit else None
             else:
                 raise AssertionError("not handled: " + body[pc - 1])
@@ -122,7 +128,7 @@ def car(cp="AA", phones=0, session=0, **fields):
     if w.get("mTickPosted:Z"):
         w["mWatch:Landroid/os/Handler;"] = Obj()
         q.append((180000, w))
-    vm = VM({W: methods("Bluetooth.delta", W)}, {
+    vm = VM({c: methods("Bluetooth.delta", c) for c in (W, FAIL)}, {
         W + "->inst()" + W: w,
         W + "->dark()Z": 0,
         W + "->reoffer()V": None,
@@ -172,4 +178,60 @@ for phones, session, kicks in ((1, 0, 1), (1, 1, 0), (0, 0, 0)):
     vm.call(W + "->onAccOn()V", [])
     tick(vm, w, q)
     assert vm.count("kick") == kicks and vm.count("h") == (not phones and not session), (phones, session)
+
+
+def linked(comp=5, up=1, state=2, session=1):
+    """CarPlay phone "CP" on the iAP2 component `comp`; its Bluetooth link's flag and BTCM's state for it (2 = connected)."""
+    vm, w, q = car(session=session)
+    w["mCpAddr:Ljava/lang/String;"], w["mCtx:Landroid/content/Context;"] = "CP", Obj()
+    w["mBtcm:" + SVC] = Obj()
+    vm.static.update({W + "->sComp:I": comp, W + "->sSpp:Z": up, W + "->sCarOff:Z": 0})
+    vm.ret.update({
+        "Landroid/bluetooth/BluetoothDevice;->getAddress()Ljava/lang/String;": lambda d: d["a"],
+        "Ljava/lang/String;->equals(Ljava/lang/Object;)Z": lambda a, b: int(a == b),
+        "Ljava/lang/String;->length()I": len,
+        BT + "J;->aL(Ljava/lang/String;)I": state,
+        "Landroid/content/Intent;->getIntExtra(Ljava/lang/String;I)I": 5,
+        W + "->dropComp5()V": None,
+        W + "->triggerComp5()V": None,
+        W + "->ev(Ljava/lang/String;)V": None,
+    })
+    return vm, w, q
+
+
+# only the CarPlay phone's own disconnect clears its link
+for phone, up in (("CP", 0), ("OTHER", 1)):
+    vm, w, q = linked()
+    vm.call(W + "->onSppStatus(Landroid/bluetooth/BluetoothDevice;I)V", [Obj(a=phone), 0])
+    assert vm.static[W + "->sSpp:Z"] == up, phone
+
+# the stock reconnect loop stops only for another phone while wireless CarPlay runs on a live link
+for phone, state, stop in (("OTHER", {}, 1), ("CP", {}, 0), ("OTHER", {"session": 0}, 0), ("OTHER", {"comp": 1}, 0),
+                           ("OTHER", {"up": 0}, 0), ("OTHER", {"state": 0}, 0)):
+    vm, w, q = linked(**state)
+    assert vm.call(W + "->stopLinkLoss(Landroid/bluetooth/BluetoothDevice;)Z", [Obj(a=phone)]) == stop, (phone, state)
+
+
+def fail(vm, q):
+    vm.call(FAIL + "->onReceive(Landroid/content/Context;Landroid/content/Intent;)V", [Obj(), Obj(), Obj()])
+    return [vm.call(FAIL + "->run()V", [q.pop()[1]]) for _ in q[:]]
+
+
+# iAP2 failed with the link up: one restart per link; with the link down: closed; back on USB or not sure: left alone
+for state, restart, close in (({}, 1, 0), ({"up": 0, "state": 0}, 0, 1), ({"up": 0, "state": 0, "comp": 1}, 0, 0),
+                              ({"up": 0, "state": -1}, 0, 0)):
+    vm, w, q = linked(**state)
+    fail(vm, q)
+    assert (vm.count("triggerComp5"), vm.count("dropComp5")) == (restart, close), state
+vm, w, q = linked()
+fail(vm, q)
+fail(vm, q)
+assert vm.count("triggerComp5") == 1, "one restart per link"
+
+# a new link before the delayed job runs: the job is stale
+vm, w, q = linked(up=0, state=0)
+vm.call(FAIL + "->onReceive(Landroid/content/Context;Landroid/content/Intent;)V", [Obj(), Obj(), Obj()])
+vm.static[W + "->sAuthTry:" + FAIL] = None
+vm.call(FAIL + "->run()V", [q.pop()[1]])
+assert not vm.count("dropComp5") and not vm.count("triggerComp5"), "stale job"
 print("reconnect_test: ok")
