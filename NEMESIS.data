@@ -4,14 +4,14 @@ id=projection.carplay-aa
 name=Wireless CarPlay and Improved Android Auto
 favicon=files/icon.png
 type=application
-package-version=1.0.28
+package-version=1.0.29
 short-desc="Wireless CarPlay and a steadier Android Auto."
 detailed-desc="Wireless CarPlay and Improved Android Auto:
 - Wireless CarPlay
 - Android Auto and CarPlay sessions that recover from drops and freezes
 - Custom Scaling, 70% to 130%
 Turn-by-turn on the cluster and HUD is its own package (projection.turn-by-turn)."
-changelog="Wireless CarPlay no longer opens too early and closes itself"
+changelog="CarPlay drops less and reconnects more reliably at car start"
 os=any
 models=any
 ; enhanced.projection 3.x patches the same methods; a later enhanced.projection depends on this one instead
@@ -87,6 +87,12 @@ postuninstall=scripts/postun.sh
 ;     drive). When the Bluetooth service starts (E.e), the power status (MicomPowerManager.getPowerStatus) is read and,
 ;     with the car on, the CarPlay link watch (Wlcp$Spp) and the reconnect watchdog are armed as ACC ON and a CarPlay
 ;     link would arm them.
+;   - Bluetooth (Wlcp.accArm): ACC ON arms the reconnect watchdog at its first pace (15 s) and lifts the "ended on the HU" hold.
+;     When Bluetooth had started with the car off nothing armed it, and one kept from the last drive could be waiting 3 min.
+;     While a phone is connected and no projection runs, the watchdog also restarts the link watch (Wlcp$Spp), whose 2 min can
+;     be over before the driver gets in after a remote start. Its two tries per car-on stay (#43).
+;   - DiPO: when the phone's Bluetooth comes back during a live session (e/u.sessLive), nemWatch no longer waits for a new
+;     AirPlay session. None comes, so the AP was restarted after 8 s and the running session ended (hmg_nemesis#384).
 ;   - Bluetooth and DiPO write one line per connect step to the events log buffer (tag 1313164544, Wlcp.ev, e/b.nemEv):
 ;     adb logcat -b events -d | grep 1313164544. The main buffer turns over in about a minute on these units.
 ; - Bluetooth: once the wireless projection features are on, stock BTCM stops dropping the Android Auto phone's media
