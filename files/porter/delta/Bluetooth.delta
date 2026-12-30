@@ -275,7 +275,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp$End; com/broadcom/bt/service/btcmser
     return-void
 .end method
 
-N Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail; com/broadcom/bt/service/btcmservice/Wlcp$Fail.smali 70
+N Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail; com/broadcom/bt/service/btcmservice/Wlcp$Fail.smali 74
 .class final Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
 .super Landroid/content/BroadcastReceiver;
 .source "Wlcp.java"
@@ -314,13 +314,17 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail; com/broadcom/bt/service/btcmse
 
     if-nez v0, :cond_end
 
-    sget-boolean v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Z
+    sget-object v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
+    if-eqz v0, :schedule
 
+    # A spent live-link retry must not hide a later terminal loss.
+    sget-boolean v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sSpp:Z
     if-nez v0, :cond_end
 
-    const/4 v0, 0x1
-
-    sput-boolean v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Z
+    :schedule
+    new-instance p0, Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
+    invoke-direct {p0}, Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;-><init>()V
+    sput-object p0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
 
     new-instance v0, Landroid/os/Handler;
 
@@ -341,7 +345,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail; com/broadcom/bt/service/btcmse
 .method public run()V
     .registers 1
 
-    invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->authRetry()V
+    invoke-static {p0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->authRetry(Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;)V
 
     return-void
 .end method
@@ -1538,7 +1542,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp$Take; com/broadcom/bt/service/btcmse
     return-void
 .end method
 
-N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice/Wlcp.smali 4068
+N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice/Wlcp.smali 4124
 .class public final Lcom/broadcom/bt/service/btcmservice/Wlcp;
 .super Lcom/tcc/iap2/IIap2Listener$Stub;
 .source "Wlcp.java"
@@ -1583,7 +1587,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
 .field static volatile sAaAt:J
 
 # iAP2 auth already retried on this SPP link; sppUp clears it.
-.field static volatile sAuthTry:Z
+.field static volatile sAuthTry:Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
 
 # CarPlay offered again on this SPP link after a wireless session ended (at most 2); sppUp clears it.
 .field static volatile sReoffer:I
@@ -1593,7 +1597,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
 
 .field private static volatile sHold:Z
 
-.field private static volatile sSpp:Z
+.field static volatile sSpp:Z
 
 .field static volatile sSppAt:J
 
@@ -2759,7 +2763,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
 
     const/4 v1, 0x0
 
-    sput-boolean v1, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Z
+    sput-object v1, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
 
     sput v1, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sReoffer:I
 
@@ -4305,8 +4309,8 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     return-void
 .end method
 
-.method static authRetry()V
-    .registers 3
+.method static authRetry(Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;)V
+    .registers 5
 
     invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->dark()Z
 
@@ -4322,23 +4326,35 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
 
     if-eqz v1, :cond_ret
 
-    # With the CarPlay link down the restart has no phone: DiPO started a session for nobody and Iap2Service
-    # looked for a device once a second for hours (in-car session: 9,418 times, 10:56 to 13:33).
-    invoke-static {v1}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->cpSpp(Ljava/lang/String;)Z
-
+    invoke-static {}, Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;->nemJ()Lcom/broadcom/bt/service/btcmservice/J;
+    move-result-object v2
+    if-eqz v2, :cond_ret
+    invoke-static {v2, v1}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sppState(Lcom/broadcom/bt/service/btcmservice/J;Ljava/lang/String;)I
     move-result v1
 
-    if-nez v1, :cond_link
+    # sppUp invalidates the old job, even if the new phone also failed.
+    sget-object v2, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sAuthTry:Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
+    if-ne v2, p0, :cond_ret
+    sget v2, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sComp:I
+    sget-boolean v3, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sSpp:Z
+    if-nez v3, :cond_link
 
-    const-string v1, "WlcpBridge"
-
-    const-string v2, "iap2 auth failed with no CarPlay link: not restarting iap2"
-
-    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
+    # DiPO can report active long after the phone and iAP2 have given up.
+    if-nez v1, :cond_ret
+    const/4 v3, 0x5
+    if-ne v2, v3, :cond_ret
+    const-string v1, "iap2 failed after spp down: closing wireless link"
+    invoke-static {v1}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->ev(Ljava/lang/String;)V
+    invoke-direct {v0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->dropComp5()V
     return-void
 
     :cond_link
+    const/4 v3, 0x2
+    if-ne v1, v3, :cond_ret
+    if-eqz v2, :retry
+    const/4 v3, 0x5
+    if-ne v2, v3, :cond_ret
+    :retry
     const-string v1, "WlcpBridge"
 
     const-string v2, "iap2 auth failed: restarting iap2 once"
@@ -5135,14 +5151,21 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     move-result v0
 
     :try_end
+    # BTCM removes a down phone before the callback. aL unboxes the missing entry.
+    .catch Ljava/lang/NullPointerException; {:try_start .. :try_end} :cond_absent
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :cond_err
 
+    return v0
+
+    :cond_absent
+    move-exception v0
+    const/4 v0, 0x0
     return v0
 
     :cond_err
     move-exception v0
 
-    const/4 v0, 0x0
+    const/4 v0, -0x1
 
     return v0
 .end method
@@ -5325,6 +5348,46 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     return v0
 .end method
 
+# BTCM has already tried the lost phone and found no alternative target.
+# Only stop the automatic repeat; never suppress a first or manual connection.
+.method static stopLinkLoss(Landroid/bluetooth/BluetoothDevice;)Z
+    .registers 4
+
+    sget v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sComp:I
+    const/4 v1, 0x5
+    if-ne v0, v1, :no
+    sget-boolean v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sSpp:Z
+    if-eqz v0, :no
+
+    :try_start
+    invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->inst()Lcom/broadcom/bt/service/btcmservice/Wlcp;
+    move-result-object v0
+    iget-object v1, v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mCpAddr:Ljava/lang/String;
+    invoke-static {p0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->devAddr(Landroid/bluetooth/BluetoothDevice;)Ljava/lang/String;
+    move-result-object v2
+    invoke-static {v2, v1}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->other(Ljava/lang/String;Ljava/lang/String;)Z
+    move-result v2
+    if-eqz v2, :no
+    invoke-static {v1}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->cpSpp(Ljava/lang/String;)Z
+    move-result v1
+    if-eqz v1, :no
+    iget-object v0, v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mBtcm:Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;
+    if-eqz v0, :no
+    invoke-virtual {v0}, Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;->dK()Z
+    move-result v0
+    if-eqz v0, :no
+    const-string v0, "other phone link loss: stopping repeats during CarPlay"
+    invoke-static {v0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->ev(Ljava/lang/String;)V
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :no
+    const/4 v0, 0x1
+    return v0
+
+    :no
+    const/4 v0, 0x0
+    return v0
+.end method
+
 .method public static onSppStatus(Landroid/bluetooth/BluetoothDevice;I)V
     .registers 6
 
@@ -5338,12 +5401,6 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     return-void
 
     :cond_go
-    const/4 v0, 0x0
-
-    sput-boolean v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sSpp:Z
-
-    sput-boolean v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sKeep:Z
-
     :try_start
     invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->inst()Lcom/broadcom/bt/service/btcmservice/Wlcp;
 
@@ -5352,10 +5409,6 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     iget-object v1, v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mCpAddr:Ljava/lang/String;
 
     if-eqz v1, :cond_ret
-
-    iget-object v2, v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mCtx:Landroid/content/Context;
-
-    if-eqz v2, :cond_ret
 
     invoke-virtual {p0}, Landroid/bluetooth/BluetoothDevice;->getAddress()Ljava/lang/String;
 
@@ -5366,6 +5419,13 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     move-result v3
 
     if-eqz v3, :cond_ret
+
+    const/4 v3, 0x0
+    sput-boolean v3, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sSpp:Z
+    sput-boolean v3, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sKeep:Z
+
+    iget-object v2, v0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mCtx:Landroid/content/Context;
+    if-eqz v2, :cond_ret
 
     const-string v3, "spp down"
 
@@ -5630,6 +5690,14 @@ C Lcom/broadcom/bt/service/btcmservice/p;
 K b(Ljava/lang/String;[B)V
 M a1ef1a2e24e8e2f7 0 1
 H 17 28 15 30 0c1e5c812847dbb3 0
+E
+C Lcom/broadcom/bt/service/btcmservice/q;
+K processMessage(Landroid/os/Message;)Z
+M 7b130bb6df173bbf 0 1
+H 1543 1543 1541 1545 af02826e59d1943f 3
+invoke-static {v0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->stopLinkLoss(Landroid/bluetooth/BluetoothDevice;)Z
+move-result v1
+if-nez v1, 1566
 E
 C Lcom/broadcom/bt/service/btcmservice/t;
 K handleMessage(Landroid/os/Message;)V
@@ -30572,7 +30640,7 @@ R Lcom/broadcom/bt/service/btcmservice/Wlcp; aaUp(Lcom/broadcom/bt/service/btcms
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; afterProfile()Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; applyClear()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; arm()V
-R Lcom/broadcom/bt/service/btcmservice/Wlcp; authRetry()V
+R Lcom/broadcom/bt/service/btcmservice/Wlcp; authRetry(Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;)V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; awaiting(Ljava/lang/String;)Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; bindIap2()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; blocked(Landroid/content/Context;Landroid/bluetooth/BluetoothDevice;)Z
@@ -30643,7 +30711,7 @@ R Lcom/broadcom/bt/service/btcmservice/Wlcp; regEnd()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; release()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; reoffer()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sAaAt:J
-R Lcom/broadcom/bt/service/btcmservice/Wlcp; sAuthTry:Z
+R Lcom/broadcom/bt/service/btcmservice/Wlcp; sAuthTry:Lcom/broadcom/bt/service/btcmservice/Wlcp$Fail;
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sCarOff:Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sComp:I
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sHold:Z
@@ -30661,6 +30729,7 @@ R Lcom/broadcom/bt/service/btcmservice/Wlcp; sUp:Ljava/util/HashMap;
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sppBusy(Ljava/lang/String;)Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sppState(Lcom/broadcom/bt/service/btcmservice/J;Ljava/lang/String;)I
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; sppUp(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;Lcom/broadcom/bt/service/btcmservice/J;Landroid/bluetooth/BluetoothDevice;)V
+R Lcom/broadcom/bt/service/btcmservice/Wlcp; stopLinkLoss(Landroid/bluetooth/BluetoothDevice;)Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; switching()Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; takeover(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;Ljava/lang/String;I)Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; triggerComp5()V
