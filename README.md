@@ -133,6 +133,7 @@ patched Bluetooth tree the pack is made from.
 `bash native/tests/scale_test.sh` checks the CarPlay size steps, and that the packed smali has every method the patch calls.
 `python3 -I native/tests/view_test.py` runs the view area's code on a PC, and with `UNIVERSAL=<dir with tgt/<build>/system/lib>` checks
 that the patch fits every stock `libCarPlayCore.so` there.
+`python3 -I native/tests/reconnect_test.py` runs CarPlay's reconnect code from the packs on a PC: ACC ON starts the waits, a live session never does.
 `bash native/tests/aa_test.sh` checks the Android Auto density steps against 240 dpi, including the packed smali.
 
 ## Building

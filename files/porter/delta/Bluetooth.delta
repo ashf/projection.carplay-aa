@@ -1538,7 +1538,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp$Take; com/broadcom/bt/service/btcmse
     return-void
 .end method
 
-N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice/Wlcp.smali 4068
+N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice/Wlcp.smali 4133
 .class public final Lcom/broadcom/bt/service/btcmservice/Wlcp;
 .super Lcom/tcc/iap2/IIap2Listener$Stub;
 .source "Wlcp.java"
@@ -1741,6 +1741,18 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     .line 142
     iput v0, p0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mReconnects:I
 
+    # a tick already waiting can be up to 3 min away
+    iget-object v0, p0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mWatch:Landroid/os/Handler;
+
+    if-eqz v0, :cond_new
+
+    invoke-virtual {v0, p0}, Landroid/os/Handler;->removeCallbacks(Ljava/lang/Runnable;)V
+
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, Lcom/broadcom/bt/service/btcmservice/Wlcp;->mTickPosted:Z
+
+    :cond_new
     .line 143
     invoke-direct {p0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->postTick()V
 
@@ -3514,6 +3526,10 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
 
     if-lez v3, :cond_27
 
+    # A phone is connected and no projection runs. When it is the CarPlay phone without its CarPlay link, Wlcp$Spp opens
+    # that link: its own 2 min can be over before the driver gets in (remote start). Still two tries per car-on.
+    invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp$Spp;->kick()V
+
     goto :goto_76
 
     .line 171
@@ -3869,6 +3885,8 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
 
     invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->onVehicleOn()V
 
+    invoke-static {}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->accArm()V
+
     const/4 v2, 0x1
 
     if-eq v1, v2, :cond_keep
@@ -3920,6 +3938,53 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     return-void
 .end method
 
+# ACC ON is a new drive: a disconnect on the HU in the last one no longer holds the phone (sOff is cleared the same way),
+# and the reconnect watchdog runs at its first pace. It was never armed when Bluetooth started with the car off (NemBoot),
+# and one kept from the last drive could be waiting 3 min. Not on ADM: stock disconnects the phones there.
+.method private static accArm()V
+    .registers 4
+
+    const/4 v3, 0x0
+
+    sput-boolean v3, Lcom/broadcom/bt/service/btcmservice/Wlcp;->sHold:Z
+
+    :try_start
+    invoke-static {}, Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;->nemJ()Lcom/broadcom/bt/service/btcmservice/J;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_ret
+
+    invoke-static {v0}, Lcom/broadcom/bt/service/btcmservice/J;->nemSvc(Lcom/broadcom/bt/service/btcmservice/J;)Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_ret
+
+    const-string v1, "nem_wlcp"
+
+    invoke-virtual {v0, v1, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+
+    move-result-object v1
+
+    const-string v2, "cp"
+
+    const/4 v3, 0x0
+
+    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_ret
+
+    invoke-static {v0}, Lcom/broadcom/bt/service/btcmservice/Wlcp;->bootArm(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;)V
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :cond_ret
+
+    :cond_ret
+    return-void
+.end method
+
 .method public static onVehicleOn()V
     .registers 2
 
@@ -3938,7 +4003,7 @@ N Lcom/broadcom/bt/service/btcmservice/Wlcp; com/broadcom/bt/service/btcmservice
     return-void
 .end method
 
-# Bluetooth started with the car already on (NemBoot): what the first CarPlay link of a drive would set up. The
+# ACC ON (accArm), or Bluetooth started with the car already on (NemBoot): what the first CarPlay link of a drive would set up. The
 # service and context for the reconnect watchdog, and the watchdog itself, which a warm start keeps from the last drive.
 .method static bootArm(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;)V
     .registers 2
@@ -30435,6 +30500,7 @@ R Landroid/os/Binder; onTransact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z
 R Landroid/os/Handler; <init>(Landroid/os/Looper;)V
 R Landroid/os/Handler; post(Ljava/lang/Runnable;)Z
 R Landroid/os/Handler; postDelayed(Ljava/lang/Runnable;J)Z
+R Landroid/os/Handler; removeCallbacks(Ljava/lang/Runnable;)V
 R Landroid/os/IBinder; queryLocalInterface(Ljava/lang/String;)Landroid/os/IInterface;
 R Landroid/os/IBinder; transact(ILandroid/os/Parcel;Landroid/os/Parcel;I)Z
 R Landroid/os/Looper; getMainLooper()Landroid/os/Looper;
@@ -30569,6 +30635,7 @@ R Lcom/broadcom/bt/service/btcmservice/Wlcp; <init>()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; aaAddr(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;)Ljava/lang/String;
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; aaMedia(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;Landroid/bluetooth/BluetoothDevice;I)V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; aaUp(Lcom/broadcom/bt/service/btcmservice/HfDeviceBTCMService;Ljava/lang/String;)V
+R Lcom/broadcom/bt/service/btcmservice/Wlcp; accArm()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; afterProfile()Z
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; applyClear()V
 R Lcom/broadcom/bt/service/btcmservice/Wlcp; arm()V

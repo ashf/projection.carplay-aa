@@ -567,7 +567,7 @@ A nemSessOn()V 21
     :cond_keep
     return-void
 .end method
-A nemWatch()V 27
+A nemWatch()V 48
 .method public final nemWatch()V
     .registers 3
 
@@ -577,6 +577,27 @@ A nemWatch()V 27
 
     iput v0, p0, Lcom/daudio/app/dipo/e/b;->nemGen:I
 
+    # CarPlay runs on over Wi-Fi when the phone's Bluetooth drops, and no onSessionStarted follows when it comes back:
+    # waiting for one here restarted the AP and ended the live session.
+    iget-object v1, p0, Lcom/daudio/app/dipo/e/b;->ah:Lcom/daudio/app/dipo/e/u;
+
+    if-eqz v1, :cond_wait
+
+    invoke-virtual {v1}, Lcom/daudio/app/dipo/e/u;->sessLive()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_wait
+
+    const-string v0, "iap2 wireless: AirPlay already running"
+
+    invoke-static {v0}, Lcom/daudio/app/dipo/e/b;->nemEv(Ljava/lang/String;)V
+
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/e/b;->nemNowPlaying()V
+
+    return-void
+
+    :cond_wait
     const/4 v1, 0x0
 
     iput-boolean v1, p0, Lcom/daudio/app/dipo/e/b;->nemSess:Z
@@ -861,6 +882,14 @@ A sessOn()V 9
     iput-boolean v0, p0, Lcom/daudio/app/dipo/e/u;->mSess:Z
 
     return-void
+.end method
+A sessLive()Z 7
+.method public final sessLive()Z
+    .registers 2
+
+    iget-boolean v0, p0, Lcom/daudio/app/dipo/e/u;->mSess:Z
+
+    return v0
 .end method
 A sessEnd()V 15
 .method public final sessEnd()V
@@ -2062,6 +2091,7 @@ R Lcom/daudio/app/dipo/e/m; Q:Lcom/daudio/app/dipo/e/b;
 R Lcom/daudio/app/dipo/e/u; disconnected()V
 R Lcom/daudio/app/dipo/e/u; mSess:Z
 R Lcom/daudio/app/dipo/e/u; sessEnd()V
+R Lcom/daudio/app/dipo/e/u; sessLive()Z
 R Lcom/daudio/app/dipo/e/u; sessOn()V
 R Lcom/daudio/app/dipo/f/c; bb()Ljava/lang/String;
 R Lcom/daudio/app/dipo/i/e; im()Ljava/lang/String;
